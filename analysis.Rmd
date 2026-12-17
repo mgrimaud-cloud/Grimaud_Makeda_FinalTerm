@@ -1,0 +1,554 @@
+
+---
+title: "Cancer data analysis"
+output:
+  html_document:
+    self_contained: true
+    mathjax: null
+---
+Part 1: Data imprt, dmensions, and summaries
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+```{r}
+library(ggplot2)
+library(class)
+library(rmarkdown)
+library(knitr)
+library(caret)
+```
+```{r}
+# Create folders for results and figures
+dir.create("results", showWarnings = FALSE)
+dir.create("figures", showWarnings = FALSE)
+```
+```{r}
+getwd()
+list.files()
+list.files("data")
+```
+```{r}
+expression_data <- read.csv("data/data.csv",
+                            header = TRUE,
+                            check.names = FALSE)
+labels <- read.csv("data/labels.csv",
+                   header = TRUE)
+```
+```{r}
+# Dimensions of datasets
+dim(expression_data)
+dim(labels)
+```
+
+```{r}
+# Column names
+colnames(expression_data)[1:5]
+colnames(labels)
+```
+
+```{r}
+head(expression_data[, 1:5])
+head(labels)
+```
+```{r}
+colnames(expression_data)[1] <- "sample_id"
+
+colnames(labels)[1] <- "sample_id"
+```
+```{r}
+# Check to see if there are any missing sample IDs
+if (any(is.na(expression_data$sample_id)) || any(is.na(labels$sample_id))) {
+  stop("Error: Missing sample IDs")}
+
+if (any(duplicated(expression_data$sample_id)) ||
+    any(duplicated(labels$sample_id))) {
+  stop("Error: Duplicated sample IDs")}
+
+# To verify whether sample IDs match use:
+if (!setequal(expression_data$sample_id, labels$sample_id)) {
+  stop("Error: Sample IDs do not match between datasets")}
+```
+```{r}
+# Match labels to expression data using sample IDs
+labels <- labels[match(expression_data$sample_id, labels$sample_id), ]
+
+all(expression_data$sample_id == labels$sample_id)
+```
+```{r}
+str(expression_data[, 1:6])
+str(labels)
+
+all(sapply(expression_data[, -1], is.numeric))
+```
+```{r} 
+sum(is.na(expression_data[, -1]))
+
+sum(is.na(labels$Class))
+```
+
+```{r}
+unique(labels$Class)
+
+# Count number of cancer types
+length(unique(labels$Class))
+```
+```{r}
+# Count how many samples belong to each cancer type
+cancer_sample_counts <- as.data.frame(table(labels$Class))
+
+colnames(cancer_sample_counts) <- c("Cancer_Type", "Sample_Count")
+
+cancer_sample_counts
+write.csv(cancer_sample_counts,
+          "results/cancer_sample_counts.csv",
+          row.names = FALSE)
+```
+Part 2: Visualizations with ggplot2 and PCA
+
+2.1 - Scatter plot of two variable features
+```{r}
+# To calculate variance of each gene:
+gene_variances <- apply(expression_data[, -1], 2, var)
+
+top_two_genes <- names(sort(gene_variances, decreasing = TRUE)[1:2])
+
+top_two_genes
+```
+```{r}
+# Make a smaller dataset to create scatter plot
+plot_data <- data.frame(
+  x = expression_data[[top_two_genes[1]]],
+  y = expression_data[[top_two_genes[2]]],
+  Cancer_Type = labels$Class)
+```
+```{r}
+# Create the scatter plot
+scatter_plot <- ggplot(plot_data, aes(x = x, y = y, color = Cancer_Type)) + 
+geom_point() +
+labs(title = "Expression of the Two Most Variable Genes",
+    x = top_two_genes[1],
+    y = top_two_genes[2],
+    color = "Cancer Type"
+  ) +
+  theme_minimal()
+
+# Display plot
+scatter_plot
+
+ggsave("figures/top_two_variable_genes.pdf",
+       plot = scatter_plot,
+       width = 8,
+       height = 6)
+```
+
+The scatter plot produced shows separation between the cancer types based on the expression of the two most variable genes. PRAD samples form a cluster in the upper-right region of the plot, which indicates higher expression values for both genes. BRCA, COAD, KIRC, and LUAD samples overlap, mainly in the lower-left region. Certain cancer types appear to be distinct visually, but there is still overlap between several groups. This demonstrates that these two genes alone do not completely distinguish all five cancer types.
+
+2.2 - Two-dimensional PCA Plot
+```{r}
+# Select the 50 genes with the highest variance
+top_50_genes <- names(sort(gene_variances, decreasing = TRUE)[1:50])
+
+# Then display them
+top_50_genes
+```
+
+```{r}
+# Make a dataset with the 50 highest-variance genes
+pca_data <- expression_data[, top_50_genes]
+
+# Perform PCA
+pca_result <- prcomp(pca_data, center = TRUE, scale. = TRUE)
+```
+```{r}
+variance_explained <- (pca_result$sdev^2 / sum(pca_result$sdev^2)) * 100
+
+variance_explained[1:2]
+```
+
+
+```{r}
+# Create a dataset for the PCA plot
+pca_plot_data <- data.frame(
+PC1 = pca_result$x[, 1],
+PC2 = pca_result$x[, 2],
+  Cancer_Type = labels$Class
+)
+```
+```{r}
+# Create the PCA plot
+pca_plot <- ggplot(pca_plot_data, aes(x = PC1, y = PC2, color = Cancer_Type)) +
+  geom_point() +
+  labs(
+    title = "PCA of Cancer Gene Expression",
+    x = paste("PC1:", round(variance_explained[1], 2), "% variance explained"),
+    y = paste("PC2:", round(variance_explained[2], 2), "% variance explained"),
+    color = "Cancer Type"
+  ) +
+  theme_minimal()
+
+pca_plot
+
+ggsave("figures/pca_cancer_types.pdf",
+       plot = pca_plot,
+       width = 8,
+       height = 6)
+```
+The first principal component (PC1) explains 29.49% of the variance and the second principal component (PC2) explains 24.91%. They explain 54.40% of the total variance in the 50 genes that were selected. The PCA plot shows some separation among the cancer types. BRCA samples cluster around the bottom, PRAD samples cluster in the upper-left, and KIRC samples cluster toward the right. However, COAD and LUAD overlap at the center of the graph. These results demonstrate that gene-expression patterns are different depending on the cancer types. PCA is an technique that allows us to explore and analyze, so this visualization does not establish predictive accuracy on its own.
+
+2.3 - Distribution of one feature
+```{r}
+# Create dataset for the box plot
+boxplot_data <- data.frame(
+  Expression = expression_data[[top_two_genes[1]]],
+  Cancer_Type = labels$Class
+)
+```
+```{r} 
+# Create a box plot
+box_plot <- ggplot(boxplot_data, aes(x = Cancer_Type, y = Expression, fill = Cancer_Type)) +
+  geom_boxplot() +
+  labs(
+    title = "Expression of gene_9176 Across Cancer Types",
+    x = "Cancer Type",
+    y = "Gene Expression"
+  ) +
+  theme_minimal()
+
+
+box_plot
+
+ggsave("figures/variable_gene_by_cancer.pdf",
+       plot = box_plot,
+       width = 8,
+       height = 6)
+```
+The box plot shows that PRAD samples have higher gene_9176 expression than the other four cancer types. The median expression level is around 18–19. In contrast, BRCA, COAD, KIRC, and LUAD have lower median expression levels, but they have several higher outliers. This highlights that there is variation in gene expression for each cancer type. gene_9176 displays a significant difference in gene expression between PRAD and the other cancer types.
+
+Part 3: Functions, conditionals, loops, filtering and grouping 
+
+3.1 - Write and test a function 
+```{r}
+# Create a function to categorize gene expression (specific instructions below)
+expression_category <- function(x) {
+  if (!is.numeric(x) || length(x) != 1) {
+    stop("Input must be one numeric value")
+  }
+  
+  if (is.na(x)) {
+    return(NA_character_)
+  }
+  
+  if (!is.finite(x) || x < 0) {
+    stop("Input must be a finite, non-negative value")
+  }
+  
+  # Create categories for the expression value
+  if (x < 5) {
+    return("low")
+  } else if (x < 10) {
+    return("medium")
+  } else {
+    return("high")
+  }
+}
+```
+```{r}
+# Test with valid values to see if it runs properly
+expression_category(0)
+expression_category(4.99)
+expression_category(5)
+expression_category(9.99)
+expression_category(10)
+expression_category(20)
+expression_category(NA_real_)
+```
+
+```{r}
+# Test invalid inputs
+try(expression_category(-1), silent = TRUE)
+try(expression_category(Inf), silent = TRUE)
+try(expression_category("five"), silent = TRUE)
+try(expression_category(c(1, 2)), silent = TRUE)
+```
+
+3.2 - Apply the function and filter samples
+```{r}
+expression_categories <- character(nrow(expression_data))
+```
+```{r}
+for (i in 1:nrow(expression_data)) {
+  expression_categories[i] <- expression_category(expression_data[[top_two_genes[1]]][i])
+}
+
+expression_data$expression_category <- expression_categories
+```
+```{r}
+high_expression_samples <- expression_data[expression_data$expression_category == "high", ]
+
+# Make table with the required information
+high_expression_samples <- data.frame(
+  sample_id = high_expression_samples$sample_id,
+  Cancer_Type = labels$Class[expression_data$expression_category == "high"],
+  Expression = high_expression_samples[[top_two_genes[1]]],
+  Category = high_expression_samples$expression_category
+)
+
+head(high_expression_samples)
+
+write.csv(high_expression_samples,
+          "results/high_expression_samples.csv",
+          row.names = FALSE)
+```
+
+3.3 - Group and summarize 
+```{r}
+expression_category_counts <- table(
+  factor(labels$Class, levels = sort(unique(labels$Class))),
+  factor(expression_data$expression_category,
+         levels = c("low", "medium", "high"))
+)
+
+expression_category_counts <- as.data.frame(expression_category_counts)
+
+colnames(expression_category_counts) <- c("Cancer_Type", "Expression_Category", "Count")
+
+expression_category_counts
+```
+```{r} 
+overall_category_counts <- table(expression_data$expression_category)
+
+overall_category_counts
+```
+
+```{r}
+write.csv(expression_category_counts,
+          "results/expression_category_counts.csv",
+          row.names = FALSE)
+```
+
+The expression categories were created through the use of numerical cutoffs. Any values below 5 were classified as low, values from 5 to less than 10 as medium, and values of 10 or greater as high. These cutoffs are programming rules used to organize and summarize the gene-expression data. They have not been validated clinically and do not necessarily represent biological differences in gene activity. Thus, the categories should be used to help group expression values for this analysis rather than as factual biological or clinical classifications.
+
+Part 4: k-NN classification with raw vs. filtered data
+
+4.1 - Shared train/test split using caret
+```{r}
+set.seed(42)
+
+# Use caret to create an initial stratified training sample:
+initial_train <- createDataPartition(
+  y = labels$Class,
+  p = 0.70,
+  list = FALSE
+)
+
+train_samples <- c()
+test_samples <- c()
+
+for (cancer in unique(labels$Class)) {
+  cancer_samples <- which(labels$Class == cancer)
+  selected_train <- initial_train[
+    labels$Class[initial_train] == cancer
+  ]
+  n_train <- floor(0.70 * length(cancer_samples))
+
+# Keep the required number of training samples
+  if (length(selected_train) > n_train) {
+    selected_train <- sample(selected_train, n_train)
+  }
+
+  if (length(selected_train) < n_train) {
+    remaining_samples <- setdiff(cancer_samples, selected_train)
+
+    additional_samples <- sample(
+      remaining_samples,
+      n_train - length(selected_train)
+    )
+
+    selected_train <- c(selected_train, additional_samples)}
+
+  train_samples <- c(train_samples, selected_train)
+
+  test_samples <- c(
+    test_samples,
+    setdiff(cancer_samples, selected_train)
+  )}
+
+# Check the training and testing counts
+table(labels$Class[train_samples])
+table(labels$Class[test_samples])
+
+length(train_samples)
+length(test_samples)
+```
+
+4.2 - k-NN with raw and filtered features
+```{r}
+# Calculate gene variance with training samples only
+training_variances <- apply(expression_data[train_samples, names(gene_variances)], 2, var)
+
+# Select the 50 genes with the highest variance
+filtered_genes <- names(sort(training_variances, decreasing = TRUE)[1:50])
+
+filtered_data <- expression_data[, filtered_genes]
+```
+```{r}
+# Means and standard deviations from training data
+filtered_means <- colMeans(filtered_data[train_samples, ])
+filtered_sds <- apply(filtered_data[train_samples, ], 2, sd)
+
+filtered_train_scaled <- scale(filtered_data[train_samples, ],
+                               center = filtered_means,
+                               scale = filtered_sds)
+
+filtered_test_scaled <- scale(filtered_data[test_samples, ],
+                              center = filtered_means,
+                              scale = filtered_sds)
+```
+```{r}
+# Run kNN using the 50 highest-variance genes
+set.seed(42)
+
+filtered_predictions <- knn(
+  train = filtered_train_scaled,
+  test = filtered_test_scaled,
+  cl = labels$Class[train_samples],
+  k = 5
+)
+```
+```{r}
+raw_data <- expression_data[, names(gene_variances)]
+
+raw_sd <- apply(raw_data[train_samples, ], 2, sd)
+
+raw_data <- raw_data[, raw_sd > 0]
+
+raw_means <- colMeans(raw_data[train_samples, ])
+raw_sds <- apply(raw_data[train_samples, ], 2, sd)
+
+raw_train_scaled <- scale(raw_data[train_samples, ],
+                          center = raw_means,
+                          scale = raw_sds)
+
+raw_test_scaled <- scale(raw_data[test_samples, ],
+                         center = raw_means,
+                         scale = raw_sds)
+
+# Run raw kNN model
+set.seed(42)
+
+raw_predictions <- knn(
+  train = raw_train_scaled,
+  test = raw_test_scaled,
+  cl = labels$Class[train_samples],
+  k = 5
+)
+```
+```{r}
+raw_accuracy <- mean(raw_predictions == labels$Class[test_samples])
+
+filtered_accuracy <- mean(filtered_predictions == labels$Class[test_samples])
+
+raw_accuracy
+filtered_accuracy
+```
+```{r}
+# Create confusion matrix for raw model
+raw_confusion <- table(
+  Actual = factor(labels$Class[test_samples],
+                  levels = c("BRCA", "COAD", "KIRC", "LUAD", "PRAD")),
+  Predicted = factor(raw_predictions,
+                     levels = c("BRCA", "COAD", "KIRC", "LUAD", "PRAD"))
+)
+
+# ... Confusion matrix for filtered model
+filtered_confusion <- table(
+  Actual = factor(labels$Class[test_samples],
+                  levels = c("BRCA", "COAD", "KIRC", "LUAD", "PRAD")),
+  Predicted = factor(filtered_predictions,
+                     levels = c("BRCA", "COAD", "KIRC", "LUAD", "PRAD"))
+)
+
+# Show both matrices
+raw_confusion
+filtered_confusion
+```
+```{r}
+accuracy_results <- data.frame(
+  Model = c("Raw", "Filtered"),
+  n_train = c(length(train_samples), length(train_samples)),
+  n_test = c(length(test_samples), length(test_samples)),
+  n_features = c(ncol(raw_train_scaled), ncol(filtered_train_scaled)),
+  k = c(5, 5),
+  accuracy = c(raw_accuracy, filtered_accuracy)
+)
+
+accuracy_results
+
+write.csv(accuracy_results,
+          "results/knn_raw_vs_filtered_metrics.csv",
+          row.names = FALSE)
+```
+```{r}
+# Convert confusion matrices into data frames
+raw_confusion_df <- as.data.frame(raw_confusion)
+filtered_confusion_df <- as.data.frame(filtered_confusion)
+
+raw_confusion_df$Model <- "Raw"
+filtered_confusion_df$Model <- "Filtered"
+
+confusion_results <- rbind(raw_confusion_df, filtered_confusion_df)
+
+confusion_results <- confusion_results[, c("Model", "Actual", "Predicted", "Freq")]
+
+write.csv(confusion_results,
+          "results/knn_raw_vs_filtered_confusion.csv",
+          row.names = FALSE)
+```
+
+The confusion matrices show that both kNN models performed well when classifying the five cancer types. The raw model classified 240 of the 242 test samples correctly. Of the samples that were incorrectly classified, one BRCA sample incorrectly classified as LUAD and one KIRC sample incorrectly classified as PRAD. The filtered model (used only the 50 highest-variance genes) classified all 242 test samples correctly. The raw model achieved 99.17% accuracy. The filtered model achieved 100% accuracy. The results suggest that 50 selected genes retained sufficient information to differentiate between the five cancer types in this test set.
+
+The raw and filtered models must use the same training and testing samples to eliminate room for error in the comparison. If different samples were used, differences in accuracy could result from the data split rather than the number of features used. One limitation of this evaluation is that it uses only one test split. The results may vary with a different random split, so the reported accuracy may not actually represent the performance on every possible set of samples.
+
+Part 4.3 - Visualize and interperet the kNN clusters 
+```{r}
+library(patchwork)
+```
+```{r}
+pca_knn_data <- data.frame(
+  PC1 = pca_result$x[test_samples, 1],
+  PC2 = pca_result$x[test_samples, 2],
+  Actual = labels$Class[test_samples],
+  Raw_Predicted = raw_predictions,
+  Filtered_Predicted = filtered_predictions
+)
+```
+```{r}
+p1 <- ggplot(pca_knn_data, aes(x = PC1, y = PC2, color = Actual)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(title = "Actual Cancer Types",
+       x = "PC1", y = "PC2", color = "Cancer Type") +
+  theme_minimal()
+
+# PCA plot showing raw kNN predictions
+p2 <- ggplot(pca_knn_data, aes(x = PC1, y = PC2, color = Raw_Predicted)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(title = "Raw kNN Predictions",
+       x = "PC1", y = "PC2", color = "Predicted Type") +
+  theme_minimal()
+
+# PCA plot showing filtered kNN predictions
+p3 <- ggplot(pca_knn_data, aes(x = PC1, y = PC2, color = Filtered_Predicted)) +
+  geom_point(size = 3, alpha = 0.8) +
+  labs(title = "Filtered kNN Predictions",
+       x = "PC1", y = "PC2", color = "Predicted Type") +
+  theme_minimal()
+
+# Combine the three plots
+pca_comparison <- p1 / p2 / p3
+
+print(pca_comparison)
+
+```
+
+The PCA visualizations demonstrate that the raw and filtered kNN predictions closely resemble the actual cancer-type classifications. The three plots show that there are similar clustering patterns. PRAD and KIRC appearing relatively distinct, and COAD and LUAD show more overlap. The raw model shows two differences from the actual classifications. The prediction of the filtered model match all of the actual classifications in the test set. This is consistent with the accuracy results (the raw model achieved 99.17% accuracy and the filtered model achieved 100% accuracy). These results suggest that using the 50 highest-variance genes was sufficient to classify the cancer types in this test set and reduced the number of features used.
