@@ -1,0 +1,5 @@
+# Ignore data.csv dataset
+/data/data.csv
+
+.DS_Store
+.Rproj.user/
