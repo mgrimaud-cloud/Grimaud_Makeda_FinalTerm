@@ -23,13 +23,15 @@ The project requires two files:
 - `data.csv`: Gene expression data.
 - `labels.csv`: Cancer type labels for each sample.
 
-Place both files inside the `data/` folder. The large `data.csv` file is required to run the analysis locally but is not included in here GitHub.
+Place these files inside the `data/` folder. The large `data.csv` file is required to run the analysis locally but is not included in here GitHub.
 
-How to Run the Analysis
+
+How to Run the Analysis:
 1. Download or obtain the required `data.csv` dataset and place it in the `data/` folder alongside `labels.csv`.
 2. Open `Cancer_Final_Project.Rproj` in RStudio.
 3. Open `analysis.Rmd`.
 4. Click the Knit button to generate the HTML report.
+
 
 Expected Outputs
 The analysis generates:
@@ -38,4 +40,5 @@ The analysis generates:
 - PDF figures showing gene expression patterns, PCA results, and kNN classification comparisons.
 - `results/sessionInfo.txt`: R session and package information.
 
-Acknowledgements: ChatGPT was used throughout this project to help troubleshoot R code and interpret error messages. Additionally, lecture materials, past assignments, and Software Carpentry R for Reproducible Scientific Analysis (R for Reproducible Scientific Analysis) were used as resources to work through challenges. Examples from Machine Learning with R (Chapter 7 - KNN) on Git Hub were used as a reference while completing through Part 4. All code was written by me.
+
+Acknowledgements: ChatGPT was used during this project to help troubleshoot R code and interpret error messages. Additionally, lecture materials, past assignments, and Software Carpentry R for Reproducible Scientific Analysis (R for Reproducible Scientific Analysis) were used as resources to work through challenges. Examples from Machine Learning with R (Chapter 7 - KNN) on Git Hub were used as a reference while completing Part 4. All code was written by me.
